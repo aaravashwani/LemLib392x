@@ -29,24 +29,28 @@ lemlib::Drivetrain::Drivetrain(pros::MotorGroup* leftMotors, pros::MotorGroup* r
       horizontalDrift(horizontalDrift) {}
 
 
-lemlib::Chassis::Chassis(Drivetrain drivetrain, ControllerSettings linearSettings, ControllerSettings angularSettings, ControllerSettings angularU40Settings,
+lemlib::Chassis::Chassis(Drivetrain drivetrain, ControllerSettings linearSettings, ControllerSettings angularSettings, ControllerSettings angularU40Settings, ControllerSettings angularO100Settings,
                          OdomSensors sensors, DriveCurve* throttleCurve, DriveCurve* steerCurve, std::pmr::unordered_map<float, std::pmr::vector<float>> customConstants)
     : drivetrain(drivetrain),
       lateralSettings(linearSettings),
       angularSettings(angularSettings),
       angularU40Settings(angularU40Settings),
+      angularO100Settings(angularO100Settings),
       sensors(sensors),
       throttleCurve(throttleCurve),
       steerCurve(steerCurve),
       lateralPID(linearSettings.kP, linearSettings.kI, linearSettings.kD, linearSettings.windupRange, true),
       angularPID(angularSettings.kP, angularSettings.kI, angularSettings.kD, angularSettings.windupRange, true),
       angularU40PID(angularU40Settings.kP, angularU40Settings.kI, angularU40Settings.kD, angularU40Settings.windupRange, true),
+      angularO100PID(angularO100Settings.kP, angularO100Settings.kI, angularO100Settings.kD, angularO100Settings.windupRange, true),
       lateralLargeExit(lateralSettings.largeError, lateralSettings.largeErrorTimeout),
       lateralSmallExit(lateralSettings.smallError, lateralSettings.smallErrorTimeout),
       angularLargeExit(angularSettings.largeError, angularSettings.largeErrorTimeout),
       angularSmallExit(angularSettings.smallError, angularSettings.smallErrorTimeout),
       angularU40SmallExit(angularU40Settings.smallError, angularU40Settings.smallErrorTimeout),
       angularU40LargeExit(angularU40Settings.largeError, angularU40Settings.largeErrorTimeout),
+      angularO100SmallExit(angularO100Settings.smallError, angularO100Settings.smallErrorTimeout),
+      angularO100LargeExit(angularO100Settings.largeError, angularO100Settings.largeErrorTimeout),
       customConstants(customConstants) {}
 
 /**

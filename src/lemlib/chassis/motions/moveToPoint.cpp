@@ -13,10 +13,10 @@ void lemlib::Chassis::moveToPoint(float x, float y, int timeout, MoveToPointPara
     float deltaY = y - pose.y;
     float targetTheta = fmod(radToDeg(M_PI_2 - atan2(deltaY, deltaX)), 360);
     float tempError =  fabs(angleError(targetTheta, pose.theta, false));
-    ExitCondition tempSmall = tempError > 40 ? angularSmallExit : angularU40SmallExit;
-    ExitCondition tempLarge = tempError > 40 ? angularLargeExit : angularU40LargeExit;
-    PID tempAngularPID = tempError > 40 ? angularPID : angularU40PID;
-    ControllerSettings tempAngularSettings = tempError > 40 ? angularSettings : angularU40Settings;
+    ExitCondition tempSmall = tempError > 100 ? angularO100SmallExit : (tempError > 40 ? angularSmallExit : angularU40SmallExit);
+    ExitCondition tempLarge = tempError > 100 ? angularO100LargeExit : (tempError > 40 ? angularLargeExit : angularU40LargeExit);
+    PID tempAngularPID = tempError > 100 ? angularO100PID : (tempError > 40 ? angularPID : angularU40PID);
+    ControllerSettings tempAngularSettings = tempError > 100 ? angularO100Settings : (tempError > 40 ? angularSettings : angularU40Settings);
 
     params.earlyExitRange = fabs(params.earlyExitRange);
     this->requestMotionStart();

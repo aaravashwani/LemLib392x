@@ -26,6 +26,13 @@ void lemlib::Chassis::moveToPose(float x, float y, float theta, int timeout, Mov
         ControllerSettings tempAngularSettings = angularU40Settings;
 
     }
+    if(params.O100 && tempError > 100) {
+        ExitCondition tempSmall = angularO100SmallExit;
+        ExitCondition tempLarge = angularO100LargeExit;
+        PID tempAngularPID = angularO100PID;
+        ControllerSettings tempAngularSettings = angularO100Settings;
+
+    }
     tempAngularSettings.kI = 0;
 
     // take the mutex
