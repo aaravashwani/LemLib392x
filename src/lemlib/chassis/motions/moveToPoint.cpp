@@ -13,10 +13,38 @@ void lemlib::Chassis::moveToPoint(float x, float y, int timeout, MoveToPointPara
     float deltaY = y - pose.y;
     float targetTheta = fmod(radToDeg(M_PI_2 - atan2(deltaY, deltaX)), 360);
     float tempError =  fabs(angleError(targetTheta, pose.theta, false));
-    ExitCondition tempSmall = tempError > 40 ? angularSmallExit : angularU40SmallExit;
-    ExitCondition tempLarge = tempError > 40 ? angularLargeExit : angularU40LargeExit;
-    PID tempAngularPID = tempError > 40 ? angularPID : angularU40PID;
+    float lateralError = fabs(pose.distance(Pose(x, y)));
+    std::pmr::vector<float> decidedConstants = tempError > 40 ? angularPID.decideConstants(tempError, customAngularConstants) : angularU40PID.decideConstants(tempError, customAngularConstants);
+    bool customPID = params.angularConstants[0] != 0 || params.angularConstants[1] != 0 || params.angularConstants[2] != 0 || params.angularConstants[3] != 0;
+    PID tempAngularPID = customPID ? PID(params.angularConstants[0], params.angularConstants[1], params.angularConstants[2], params.angularConstants[3], true) : (params.decidePID ? PID(decidedConstants[0], decidedConstants[1], decidedConstants[2], decidedConstants[3], true) : (tempError > 40 ? angularPID : angularU40PID));
     ControllerSettings tempAngularSettings = tempError > 40 ? angularSettings : angularU40Settings;
+
+    std::pmr::vector<float> decidedLateralConstants = lateralPID.decideConstants(lateralError, customLateralConstants);
+
+    bool customLateralPID =
+        params.lateralConstants[0] != 0 ||
+        params.lateralConstants[1] != 0 ||
+        params.lateralConstants[2] != 0 ||
+        params.lateralConstants[3] != 0;
+
+    PID tempLateralPID =
+        customLateralPID
+            ? PID(
+                params.lateralConstants[0],
+                params.lateralConstants[1],
+                params.lateralConstants[2],
+                params.lateralConstants[3],
+                false
+            )
+            : (params.decidePID
+                ? PID(
+                    decidedLateralConstants[0],
+                    decidedLateralConstants[1],
+                    decidedLateralConstants[2],
+                    decidedLateralConstants[3],
+                    false
+                )
+                : lateralPID);
 
     params.earlyExitRange = fabs(params.earlyExitRange);
     this->requestMotionStart();
@@ -31,7 +59,7 @@ void lemlib::Chassis::moveToPoint(float x, float y, int timeout, MoveToPointPara
     }
 
     // reset PIDs and exit conditions
-    lateralPID.reset();
+    tempLateralPID.reset();
     lateralLargeExit.reset();
     lateralSmallExit.reset();
     tempAngularPID.reset();
@@ -88,7 +116,7 @@ void lemlib::Chassis::moveToPoint(float x, float y, int timeout, MoveToPointPara
         lateralLargeExit.update(lateralError);
 
         // get output from PIDs
-        float lateralOut = lateralPID.update(lateralError);
+        float lateralOut = tempLateralPID.update(lateralError);
         float angularOut = tempAngularPID.update(radToDeg(angularError));
         if (close) angularOut = 0;
 
@@ -147,6 +175,33 @@ void lemlib::Chassis::moveToPoint(float x, float y, int timeout, MoveToPointPara
 
 void lemlib::Chassis::moveDistance(float dist, int timeout, MoveToPointParams params, bool async) {
     params.earlyExitRange = fabs(params.earlyExitRange);
+    std::pmr::vector<float> decidedLateralConstants = lateralPID.decideConstants(dist, customLateralConstants);
+
+    bool customLateralPID =
+        params.lateralConstants[0] != 0 ||
+        params.lateralConstants[1] != 0 ||
+        params.lateralConstants[2] != 0 ||
+        params.lateralConstants[3] != 0;
+
+    PID tempLateralPID =
+        customLateralPID
+            ? PID(
+                params.lateralConstants[0],
+                params.lateralConstants[1],
+                params.lateralConstants[2],
+                params.lateralConstants[3],
+                false
+            )
+            : (params.decidePID
+                ? PID(
+                    decidedLateralConstants[0],
+                    decidedLateralConstants[1],
+                    decidedLateralConstants[2],
+                    decidedLateralConstants[3],
+                    false
+                )
+                : lateralPID);
+
     this->requestMotionStart();
     // were all motions cancelled?
     if (!this->motionRunning) return;
@@ -159,7 +214,7 @@ void lemlib::Chassis::moveDistance(float dist, int timeout, MoveToPointParams pa
     }
 
     // reset PIDs and exit conditions
-    lateralPID.reset();
+    tempLateralPID.reset();
     lateralLargeExit.reset();
     lateralSmallExit.reset();
 
@@ -215,7 +270,7 @@ void lemlib::Chassis::moveDistance(float dist, int timeout, MoveToPointParams pa
         lateralLargeExit.update(lateralError);
 
         // get output from PIDs
-        float lateralOut = lateralPID.update(lateralError);
+        float lateralOut = tempLateralPID.update(lateralError);
 
         // apply restrictions on lateral speed
         lateralOut = std::clamp(lateralOut, -params.maxSpeed, params.maxSpeed);

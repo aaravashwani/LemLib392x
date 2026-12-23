@@ -30,7 +30,7 @@ lemlib::Drivetrain::Drivetrain(pros::MotorGroup* leftMotors, pros::MotorGroup* r
 
 
 lemlib::Chassis::Chassis(Drivetrain drivetrain, ControllerSettings linearSettings, ControllerSettings angularSettings, ControllerSettings angularU40Settings,
-                         OdomSensors sensors, DriveCurve* throttleCurve, DriveCurve* steerCurve, std::pmr::unordered_map<float, std::pmr::vector<float>> customConstants)
+                         OdomSensors sensors, DriveCurve* throttleCurve, DriveCurve* steerCurve, std::pmr::unordered_map<float, std::pmr::vector<float>> customAngularConstants, std::pmr::unordered_map<float, std::pmr::vector<float>> customLateralConstants)
     : drivetrain(drivetrain),
       lateralSettings(linearSettings),
       angularSettings(angularSettings),
@@ -47,7 +47,8 @@ lemlib::Chassis::Chassis(Drivetrain drivetrain, ControllerSettings linearSetting
       angularSmallExit(angularSettings.smallError, angularSettings.smallErrorTimeout),
       angularU40SmallExit(angularU40Settings.smallError, angularU40Settings.smallErrorTimeout),
       angularU40LargeExit(angularU40Settings.largeError, angularU40Settings.largeErrorTimeout),
-      customConstants(customConstants) {}
+      customAngularConstants(customAngularConstants),
+      customLateralConstants(customLateralConstants) {}
 
 /**
  * @brief calibrate the IMU given a sensors struct
