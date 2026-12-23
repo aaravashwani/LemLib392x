@@ -40,11 +40,17 @@ std::pmr::vector<float> PID::decideConstants(float error, std::pmr::unordered_ma
     }
     if (bottomBound == 0) return customConstants[topBound];
     if (topBound == 360) return customConstants[bottomBound];
+    if (bottomBound == topBound) return customConstants[bottomBound]; // exactly on a table entry, avoid 0/0
 
-    return std::pmr::vector<float>{customConstants[bottomBound][0] + (customConstants[topBound][0] - customConstants[bottomBound][0]) * ((error - bottomBound) / (topBound - bottomBound)),
-                                  customConstants[bottomBound][1] + (customConstants[topBound][1] - customConstants[bottomBound][1]) * ((error - bottomBound) / (topBound - bottomBound)),
-                                  customConstants[bottomBound][2] + (customConstants[topBound][2] - customConstants[bottomBound][2]) * ((error - bottomBound) / (topBound - bottomBound)),
-                                  customConstants[bottomBound][3]};
+    // straight line between the two closest entries. The windup range is not blended
+    const std::pmr::vector<float>& bottom = customConstants[bottomBound];
+    const std::pmr::vector<float>& top = customConstants[topBound];
+    const float t = (error - bottomBound) / (topBound - bottomBound);
+    std::pmr::vector<float> constants = bottom;
+    for (size_t i = 0; i < bottom.size() && i < top.size(); i++) {
+        if (i != 3) constants[i] = bottom[i] + (top[i] - bottom[i]) * t;
+    }
+    return constants;
 }
 
 void PID::reset() {

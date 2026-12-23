@@ -365,15 +365,14 @@ class Chassis {
          * @param lateralSettings settings for the lateral controller
          * @param angularSettings settings for the angular controller
          * @param angularU40Settings settings for the angular controller when within 40 degrees of the target
-         * @param angularO100Settings settings for the angular controller when over 100 degrees from the target
          * @param sensors sensors to be used for odometry
          * @param throttleCurve curve applied to throttle input during driver control
          * @param turnCurve curve applied to steer input during driver control
-         * @param customAngularConstants a map of custom PID constants for the turnToPoint and turnToHeading functions. The key is the angle error threshold at which the constants will be used, and the value is a vector of the constants in the order of kp, ki, kd, windupRange.
+         * @param customAngularConstants a map of custom PID constants for the turnToPoint and turnToHeading functions. The key is the size of the turn in degrees, and the value is a vector of the constants in the order of kp, ki, kd, windupRange, and optionally push: extra power (about what it takes to start the robot turning) used to finish a turn that stopped outside the small error range. With push set, a turn ends only within the small error range or at the timeout. If this map is not empty, both functions use it automatically, interpolating between angles, unless angularConstants is passed.
          * @param customLateralConstants a map of custom PID constants for the lateral functions. The key is the distance error threshold at which the constants will be used, and the value is a vector of the constants in the order of kp, ki, kd, windupRange.
          * @example main.cpp
          */
-        Chassis(Drivetrain drivetrain, ControllerSettings linearSettings, ControllerSettings angularSettings, ControllerSettings angularU40Settings, ControllerSettings angularO100Settings,
+        Chassis(Drivetrain drivetrain, ControllerSettings linearSettings, ControllerSettings angularSettings, ControllerSettings angularU40Settings,
                 OdomSensors sensors, DriveCurve* throttleCurve = &defaultDriveCurve,
                 DriveCurve* steerCurve = &defaultDriveCurve, std::pmr::unordered_map<float, std::pmr::vector<float>> customAngularConstants = {}, std::pmr::unordered_map<float, std::pmr::vector<float>> customLateralConstants = {});
         /**
@@ -968,7 +967,6 @@ class Chassis {
          */
         PID angularPID;
         PID angularU40PID;
-        PID angularO100PID;
     protected:
         /**
          * @brief Indicates that this motion is queued and blocks current task until this motion reaches front of queue
@@ -987,7 +985,6 @@ class Chassis {
         ControllerSettings lateralSettings;
         ControllerSettings angularSettings;
         ControllerSettings angularU40Settings;
-        ControllerSettings angularO100Settings;
         Drivetrain drivetrain;
         OdomSensors sensors;
         DriveCurve* throttleCurve;

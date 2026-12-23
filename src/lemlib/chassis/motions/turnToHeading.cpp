@@ -7,14 +7,6 @@
 #include "pros/misc.hpp"
 
 void lemlib::Chassis::turnToHeading(float theta, int timeout, TurnToHeadingParams params, bool async) {
-    float tempError =  fabs(angleError(theta, getPose().theta, false));
-    std::pmr::vector<float> decidedConstants = tempError > 40 ? angularPID.decideConstants(tempError, customAngularConstants) : angularU40PID.decideConstants(tempError, customAngularConstants);
-    bool customPID = params.angularConstants[0] != 0 || params.angularConstants[1] != 0 || params.angularConstants[2] != 0 || params.angularConstants[3] != 0;
-    PID tempAngularPID = customPID ? PID(params.angularConstants[0], params.angularConstants[1], params.angularConstants[2], params.angularConstants[3], true) : (params.decidePID ? PID(decidedConstants[0], decidedConstants[1], decidedConstants[2], decidedConstants[3], true) : (tempError > 40 ? angularPID : angularU40PID));
-    ExitCondition tempSmall = tempError > 40 ? angularSmallExit : angularU40SmallExit;
-    ExitCondition tempLarge = tempError > 40 ? angularLargeExit : angularU40LargeExit;
-    ControllerSettings tempAngularSettings = tempError > 40 ? angularSettings : angularU40Settings;
-
     params.minSpeed = std::abs(params.minSpeed);
     this->requestMotionStart();
     // were all motions cancelled?
@@ -26,6 +18,26 @@ void lemlib::Chassis::turnToHeading(float theta, int timeout, TurnToHeadingParam
         pros::delay(10); // delay to give the task time to start
         return;
     }
+
+    // pick the gains only now, once any previous motion has finished, so the angle is up to date
+    float tempError =  fabs(angleError(theta, getPose().theta, false));
+    std::pmr::vector<float> decidedConstants = tempError > 40 ? angularPID.decideConstants(tempError, customAngularConstants) : angularU40PID.decideConstants(tempError, customAngularConstants);
+    bool customPID = params.angularConstants[0] != 0 || params.angularConstants[1] != 0 || params.angularConstants[2] != 0 || params.angularConstants[3] != 0;
+    PID tempAngularPID = customPID ? PID(params.angularConstants[0], params.angularConstants[1], params.angularConstants[2], params.angularConstants[3], true) : ((params.decidePID || !customAngularConstants.empty()) ? PID(decidedConstants[0], decidedConstants[1], decidedConstants[2], decidedConstants[3], true) : (tempError > 40 ? angularPID : angularU40PID));
+    ExitCondition tempLarge = tempError > 40 ? angularLargeExit : angularU40LargeExit;
+    ControllerSettings tempAngularSettings = tempError > 40 ? angularSettings : angularU40Settings;
+
+    // optional 5th constant: extra power that gets the robot moving again if it stops just short of (or past) the
+    // target. Not used when chaining motions with minSpeed.
+    float push = 0;
+    if (customPID) push = params.angularConstants.size() > 4 ? params.angularConstants[4] : 0;
+    else if (decidedConstants.size() > 4) push = decidedConstants[4];
+    if (params.minSpeed != 0) push = 0;
+    // keep correcting until slightly inside the small error range, so the robot is still in range once it rests
+    const float pushTolerance = tempAngularSettings.smallError * 0.8;
+    ExitCondition tempSmall = push != 0 ? ExitCondition(pushTolerance, tempAngularSettings.smallErrorTimeout) : (tempError > 40 ? angularSmallExit : angularU40SmallExit);
+    float lastDeltaTheta = 0;
+
     float targetTheta;
     float deltaTheta;
     float motorPower;
@@ -42,7 +54,7 @@ void lemlib::Chassis::turnToHeading(float theta, int timeout, TurnToHeadingParam
     tempAngularPID.reset();
 
     // main loop
-    while (!timer.isDone() && !tempLarge.getExit() && !tempSmall.getExit() && this->motionRunning) {
+    while (!timer.isDone() && (push != 0 || !tempLarge.getExit()) && !tempSmall.getExit() && this->motionRunning) {
         // update variables
         Pose pose = getPose();
 
@@ -68,6 +80,10 @@ void lemlib::Chassis::turnToHeading(float theta, int timeout, TurnToHeadingParam
 
         // calculate the speed
         motorPower = tempAngularPID.update(deltaTheta);
+        // only push when close to the target and almost stopped (under 15 degrees per second)
+        if (fabs(deltaTheta) > pushTolerance && fabs(deltaTheta) < 15 && fabs(deltaTheta - lastDeltaTheta) < 0.15)
+            motorPower += sgn(deltaTheta) * push;
+        lastDeltaTheta = deltaTheta;
         tempLarge.update(deltaTheta);
         tempSmall.update(deltaTheta);
 
