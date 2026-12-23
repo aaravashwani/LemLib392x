@@ -365,6 +365,7 @@ class Chassis {
          * @param lateralSettings settings for the lateral controller
          * @param angularSettings settings for the angular controller
          * @param angularU40Settings settings for the angular controller when within 40 degrees of the target
+         * @param angularO100Settings settings for the angular controller when over 100 degrees from the target
          * @param sensors sensors to be used for odometry
          * @param throttleCurve curve applied to throttle input during driver control
          * @param turnCurve curve applied to steer input during driver control
@@ -372,7 +373,7 @@ class Chassis {
          * @param customLateralConstants a map of custom PID constants for the lateral functions. The key is the distance error threshold at which the constants will be used, and the value is a vector of the constants in the order of kp, ki, kd, windupRange.
          * @example main.cpp
          */
-        Chassis(Drivetrain drivetrain, ControllerSettings linearSettings, ControllerSettings angularSettings, ControllerSettings angularU40Settings,
+        Chassis(Drivetrain drivetrain, ControllerSettings linearSettings, ControllerSettings angularSettings, ControllerSettings angularU40Settings, ControllerSettings angularO100Settings,
                 OdomSensors sensors, DriveCurve* throttleCurve = &defaultDriveCurve,
                 DriveCurve* steerCurve = &defaultDriveCurve, std::pmr::unordered_map<float, std::pmr::vector<float>> customAngularConstants = {}, std::pmr::unordered_map<float, std::pmr::vector<float>> customLateralConstants = {});
         /**
@@ -967,6 +968,7 @@ class Chassis {
          */
         PID angularPID;
         PID angularU40PID;
+        PID angularO100PID;
     protected:
         /**
          * @brief Indicates that this motion is queued and blocks current task until this motion reaches front of queue
@@ -985,6 +987,7 @@ class Chassis {
         ControllerSettings lateralSettings;
         ControllerSettings angularSettings;
         ControllerSettings angularU40Settings;
+        ControllerSettings angularO100Settings;
         Drivetrain drivetrain;
         OdomSensors sensors;
         DriveCurve* throttleCurve;
