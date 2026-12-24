@@ -18,6 +18,24 @@ void lemlib::Chassis::swingToPoint(float x, float y, DriveSide lockedSide, int t
         pros::delay(10); // delay to give the task time to start
         return;
     }
+
+    // pick the gains only now, once any previous motion has finished, so the angle is up to date
+    const Pose startPose = getPose();
+    const float startTarget = radToDeg(M_PI_2 - atan2(y - startPose.y, x - startPose.x));
+    const float tempError =
+        fabs(angleError(startTarget, params.forwards ? startPose.theta : startPose.theta - 180, false));
+    // uses the angle table if there is one, otherwise the default angular constants
+    const std::pmr::vector<float> decidedConstants = angularPID.decideConstants(tempError, customAngularConstants);
+    PID tempAngularPID(decidedConstants[0], decidedConstants[1], decidedConstants[2], decidedConstants[3], true);
+
+    // optional 5th constant: extra power that finishes a turn which stopped outside the small error range. Not used
+    // when chaining motions with minSpeed. See turnToHeading
+    const float push = decidedConstants.size() > 4 && params.minSpeed == 0 ? decidedConstants[4] : 0;
+    const float pushTolerance = angularSettings.smallError * 0.8;
+    ExitCondition tempSmall =
+        push != 0 ? ExitCondition(pushTolerance, angularSettings.smallErrorTimeout) : angularSmallExit;
+    float lastDeltaTheta = 0;
+
     float targetTheta;
     float deltaX, deltaY, deltaTheta;
     float motorPower;
@@ -30,8 +48,8 @@ void lemlib::Chassis::swingToPoint(float x, float y, DriveSide lockedSide, int t
     distTraveled = 0;
     Timer timer(timeout);
     angularLargeExit.reset();
-    angularSmallExit.reset();
-    angularPID.reset();
+    tempSmall.reset();
+    tempAngularPID.reset();
     // get original braking mode of that side of the drivetrain so we can set it back to it after this motion ends
     pros::MotorBrake brakeMode = (lockedSide == DriveSide::LEFT)
                                      ? this->drivetrain.leftMotors->get_brake_mode_all().at(0)
@@ -41,7 +59,7 @@ void lemlib::Chassis::swingToPoint(float x, float y, DriveSide lockedSide, int t
     else this->drivetrain.rightMotors->set_brake_mode_all(pros::E_MOTOR_BRAKE_HOLD);
 
     // main loop
-    while (!timer.isDone() && !angularLargeExit.getExit() && !angularSmallExit.getExit() && this->motionRunning) {
+    while (!timer.isDone() && (push != 0 || !angularLargeExit.getExit()) && !tempSmall.getExit() && this->motionRunning) {
         // update variables
         Pose pose = getPose();
         pose.theta = (params.forwards) ? fmod(pose.theta, 360) : fmod(pose.theta - 180, 360);
@@ -69,9 +87,13 @@ void lemlib::Chassis::swingToPoint(float x, float y, DriveSide lockedSide, int t
         if (params.minSpeed != 0 && sgn(deltaTheta) != sgn(prevDeltaTheta)) break;
 
         // calculate the speed
-        motorPower = angularPID.update(deltaTheta);
+        motorPower = tempAngularPID.update(deltaTheta);
+        // only push when close to the target and almost stopped (under 15 degrees per second)
+        if (fabs(deltaTheta) > pushTolerance && fabs(deltaTheta) < 15 && fabs(deltaTheta - lastDeltaTheta) < 0.15)
+            motorPower += sgn(deltaTheta) * push;
+        lastDeltaTheta = deltaTheta;
         angularLargeExit.update(deltaTheta);
-        angularSmallExit.update(deltaTheta);
+        tempSmall.update(deltaTheta);
 
         // cap the speed
         if (motorPower > params.maxSpeed) motorPower = params.maxSpeed;

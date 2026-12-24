@@ -8,26 +8,6 @@
 
 
 void lemlib::Chassis::moveToPose(float x, float y, float theta, int timeout, MoveToPoseParams params, bool async) {
-    ExitCondition tempSmall = angularSmallExit;
-    ExitCondition tempLarge = angularLargeExit;
-    PID tempAngularPID = angularPID;
-    ControllerSettings tempAngularSettings = angularSettings;
-
-    Pose pose = getPose();
-    pose.theta = (params.forwards) ? fmod(pose.theta, 360) : fmod(pose.theta - 180, 360);
-    float deltaX = x - pose.x;
-    float deltaY = y - pose.y;
-    float targetTheta = fmod(radToDeg(M_PI_2 - atan2(deltaY, deltaX)), 360);
-    float tempError =  fabs(angleError(targetTheta, pose.theta, false));
-    if(params.U40 && tempError < 40) {
-        ExitCondition tempSmall = angularU40SmallExit;
-        ExitCondition tempLarge = angularU40LargeExit;
-        PID tempAngularPID = angularU40PID;
-        ControllerSettings tempAngularSettings = angularU40Settings;
-
-    }
-    tempAngularSettings.kI = 0;
-
     // take the mutex
     this->requestMotionStart();
     // were all motions cancelled?
@@ -40,8 +20,24 @@ void lemlib::Chassis::moveToPose(float x, float y, float theta, int timeout, Mov
         return;
     }
 
+    ExitCondition tempSmall = angularSmallExit;
+    ExitCondition tempLarge = angularLargeExit;
+
+    // steers with the angular controller, not the angle table: the table is tuned for turning in place, and its small
+    // turn gains make the robot weave while driving
+    const bool customPID = params.angularConstants[0] != 0 || params.angularConstants[1] != 0 ||
+                           params.angularConstants[2] != 0 || params.angularConstants[3] != 0;
+    PID tempAngularPID = customPID ? PID(params.angularConstants[0], params.angularConstants[1],
+                                         params.angularConstants[2], params.angularConstants[3], true)
+                                   : angularPID;
+    const bool customLateralPID = params.lateralConstants[0] != 0 || params.lateralConstants[1] != 0 ||
+                                  params.lateralConstants[2] != 0 || params.lateralConstants[3] != 0;
+    PID tempLateralPID = customLateralPID ? PID(params.lateralConstants[0], params.lateralConstants[1],
+                                                params.lateralConstants[2], params.lateralConstants[3], true)
+                                          : lateralPID;
+
     // reset PIDs and exit conditions
-    lateralPID.reset();
+    tempLateralPID.reset();
     lateralLargeExit.reset();
     lateralSmallExit.reset();
     tempAngularPID.reset();
@@ -87,7 +83,7 @@ void lemlib::Chassis::moveToPose(float x, float y, float theta, int timeout, Mov
         }
 
         // check if the lateral controller has settled
-        if (lateralLargeExit.getExit() && lateralSmallExit.getExit()) lateralSettled = true;
+        if (lateralLargeExit.getExit() || lateralSmallExit.getExit()) lateralSettled = true;
 
         // calculate the carrot point
         Pose carrot = target - Pose(cos(target.theta), sin(target.theta)) * params.lead * distTarget;
@@ -115,13 +111,16 @@ void lemlib::Chassis::moveToPose(float x, float y, float theta, int timeout, Mov
         else lateralError *= sgn(cos(angleError(pose.theta, pose.angle(carrot))));
 
         // update exit conditions
-        lateralSmallExit.update(lateralError);
-        lateralLargeExit.update(lateralError);
+        // only once close: before that the error is to the carrot point, which is nearer than the target
+        if (close) {
+            lateralSmallExit.update(lateralError);
+            lateralLargeExit.update(lateralError);
+        }
         tempSmall.update(radToDeg(angularError));
         tempLarge.update(radToDeg(angularError));
 
         // get output from PIDs
-        float lateralOut = lateralPID.update(lateralError);
+        float lateralOut = tempLateralPID.update(lateralError);
         float angularOut = tempAngularPID.update(radToDeg(angularError));
 
         // apply restrictions on angular speed
